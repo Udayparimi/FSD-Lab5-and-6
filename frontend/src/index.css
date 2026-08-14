@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+* { box-sizing: border-box; }
+html { background: #14110F; }
+body { margin: 0; min-width: 320px; font-family: Poppins, Inter, ui-sans-serif, system-ui, sans-serif; }
+button { cursor: pointer; transition: transform .2s ease, background-color .2s ease; }
+button:hover { transform: translateY(-2px); }
+table button { border-radius: .5rem; padding: .35rem .65rem; font-weight: 600; transition: background-color .2s ease, border-color .2s ease, transform .2s ease; }
+table button:hover { background: rgba(200, 169, 106, .12); }
+input, select { color: #F5E6C8; }
+.input { display: block; width: 100%; margin-top: .5rem; border: 1px solid #403327; border-radius: .5rem; background: #14110F; padding: .7rem .9rem; color: #F5E6C8; }
+input::placeholder { color: #80776d; }
+::selection { color: #14110F; background: #C8A96A; }
