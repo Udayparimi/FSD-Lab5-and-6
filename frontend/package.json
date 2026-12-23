@@ -2,7 +2,19 @@
   "name": "hotelpay-frontend",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite" },
-  "dependencies": { "@vitejs/plugin-react": "latest", "axios": "latest", "react": "latest", "react-dom": "latest", "vite": "latest" },
-  "devDependencies": { "@tailwindcss/vite": "latest", "tailwindcss": "latest" }
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "axios": "^1.23.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.3.0",
+    "@vitejs/plugin-react": "^6.0.5"
+  }
 }

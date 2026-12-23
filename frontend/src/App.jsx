@@ -1,8 +1,9 @@
+const apiOrigin = import.meta.env.PROD ? "" : "http://127.0.0.1:5000";
 import Ledger from "./Ledger.jsx";
 import axios from "axios";
 import { useEffect, useState } from "react";
 
-const PAYMENT_API_URL = "http://localhost:5000/api/payments";
+const PAYMENT_API_URL = apiOrigin + "/api/payments";
 const NAV_ITEMS = [
   "Home",
   "Registration",
@@ -20,7 +21,9 @@ const createBlankPayment = () => ({
   status: "Paid",
 });
 const currency = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+const CUSTOMER_API_URL = apiOrigin + "/api/customers";
 const readLocalPayments = () => {
+  if (import.meta.env.PROD) return [];
   try {
     return JSON.parse(sessionStorage.getItem("hotelpay-payments") || "[]");
   } catch {
@@ -28,6 +31,7 @@ const readLocalPayments = () => {
   }
 };
 const readLocalCustomers = () => {
+  if (import.meta.env.PROD) return [];
   try {
     return JSON.parse(sessionStorage.getItem("hotelpay-customers") || "[]");
   } catch {
@@ -82,11 +86,17 @@ export default function App() {
     let alive = true;
     async function fetchPayments() {
       try {
-        const { data } = await axios.get(PAYMENT_API_URL, { timeout: 1500 });
+        const { data } = await axios.get(PAYMENT_API_URL, { timeout: 10000 });
+        if (!Array.isArray(data)) throw new Error("Invalid payment response");
+        if (import.meta.env.PROD) {
+          const guests = await axios.get(CUSTOMER_API_URL, { timeout: 10000 });
+          if (!Array.isArray(guests.data)) throw new Error("Invalid guest response");
+          if (alive) setCustomers(guests.data.map(row => ({ ...row, id: row.id || row._id })));
+        }
         if (alive && Array.isArray(data)) setPayments(data);
         if (alive) setApiMessage("API connected");
       } catch {
-        if (alive) setApiMessage("API offline · Changes stay in this tab");
+        if (alive) setApiMessage(import.meta.env.PROD ? "Unavailable" : "API offline · Changes stay in this tab");
       }
     }
     fetchPayments();
@@ -96,10 +106,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    sessionStorage.setItem("hotelpay-payments", JSON.stringify(payments));
+    if (!import.meta.env.PROD) sessionStorage.setItem("hotelpay-payments", JSON.stringify(payments));
   }, [payments]);
   useEffect(() => {
-    sessionStorage.setItem("hotelpay-customers", JSON.stringify(customers));
+    if (!import.meta.env.PROD) sessionStorage.setItem("hotelpay-customers", JSON.stringify(customers));
   }, [customers]);
   const revenue = payments.filter(p => p.status === "Paid").reduce((sum, p) => sum + Number(p.amount), 0);
   const paid = payments.filter((p) => p.status === "Paid").length;
@@ -144,7 +154,7 @@ export default function App() {
       }
       setApiMessage("API connected");
     } catch (error) {
-      if (error.response || apiMessage === "API connected") {
+      if (import.meta.env.PROD || error.response || apiMessage === "API connected") {
         window.alert("Payment could not be saved. Check the details and the API.");
         return;
       }
@@ -164,7 +174,7 @@ export default function App() {
     try {
       await axios.delete(`${PAYMENT_API_URL}/${id}`);
     } catch (error) {
-      if (error.response || apiMessage === "API connected") {
+      if (import.meta.env.PROD || error.response || apiMessage === "API connected") {
         window.alert("Payment could not be deleted.");
         return;
       }
@@ -174,6 +184,18 @@ export default function App() {
   }
   function renderPage() {
     if (page === "Home") return <Home go={setPage} />;
+    if (import.meta.env.PROD && apiMessage !== "API connected" && page !== "About") {
+      return (
+        <main className="mx-auto max-w-6xl px-6 py-14">
+          {apiMessage === "Unavailable" ? (
+            <div role="alert">
+              <p>The service is unavailable. No changes have been saved.</p>
+              <button className="underline" onClick={() => window.location.reload()}>Retry</button>
+            </div>
+          ) : <p role="status">Loading records…</p>}
+        </main>
+      );
+    }
     if (page === "Registration") {
       return <Registration customers={customers} setCustomers={setCustomers} />;
     }
@@ -275,7 +297,7 @@ function Home({ go }) {
           [
             "⌂",
             "Hotel Analytics",
-            "View occupancy, bookings and operational insights with interactive dashboards.",
+            "Review collected and pending amounts for recorded payments.",
           ],
         ].map(([i, t, d]) => (
           <div
@@ -433,33 +455,65 @@ function Registration({ customers, setCustomers }) {
       />
     </label>
   );
-  function submit(event) {
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  async function submit(event) {
     event.preventDefault();
-    const item = {
-      ...form,
-      id: editingId || `HP-${String(Date.now()).slice(-6)}`,
-
-    };
-    const next = editingId
-      ? customers.map((c) => (c.id === editingId ? item : c))
-      : [item, ...customers];
-    setCustomers(next);
-    setForm(empty);
-    setEditingId(null);
+    if (saving) return;
+    setSaving(true);
+    try {
+      const existing = customers.find(row => row.id === editingId);
+      const item = { ...form, id: editingId || "HP-" + crypto.randomUUID().slice(0, 12) };
+      const saved = import.meta.env.PROD
+        ? (existing
+            ? await axios.put(CUSTOMER_API_URL + "/" + existing._id, item)
+            : await axios.post(CUSTOMER_API_URL, item)).data
+        : item;
+      setCustomers(rows => existing
+        ? rows.map(row => row.id === editingId ? saved : row)
+        : [saved, ...rows]);
+      setMessage(import.meta.env.PROD ? "Guest saved." : "Saved to this tab only.");
+      setForm(empty);
+      setEditingId(null);
+    } catch {
+      setMessage("Save failed. Check the service and try again.");
+    } finally {
+      setSaving(false);
+    }
   }
   function edit(customer) {
-    setForm(customer);
+    const values = Object.fromEntries(Object.keys(empty).map(key => [key, customer[key] || ""]));
+    values.checkin = values.checkin.slice(0, 10);
+    setForm(values);
     setEditingId(customer.id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   }
-  function remove(id) {
-    setCustomers(customers.filter((c) => c.id !== id));
+  async function remove(id) {
+    if (saving || !window.confirm("Delete this guest record?")) return;
+    setSaving(true);
+    try {
+      const guest = customers.find(row => row.id === id);
+      if (import.meta.env.PROD) await axios.delete(CUSTOMER_API_URL + "/" + guest._id);
+      setCustomers(rows => rows.filter(row => row.id !== id));
+      if (editingId === id) {
+        setForm(empty);
+        setEditingId(null);
+      }
+      setMessage("Guest removed.");
+    } catch {
+      setMessage("The guest could not be removed.");
+    } finally {
+      setSaving(false);
+    }
   }
   return (
     <main className="mx-auto max-w-6xl px-6 py-14">
       <h1 className="mb-10 text-4xl font-bold text-[#C8A96A]">
         {editingId ? "Edit Customer" : "Customer Registration"}
       </h1>
+      <p role="status" className="mb-4">
+        {saving ? "Saving…" : message || (import.meta.env.PROD ? "Private guest register" : "Demo · Sample records in this tab only")}
+      </p>
       <form
         onSubmit={submit}
         className="rounded-2xl border border-[#403327] bg-[#221D19] p-8"
@@ -511,8 +565,8 @@ function Registration({ customers, setCustomers }) {
             />
           </label>
         </div>
-        <div className="mt-8 flex gap-4">
-          <button className="rounded-xl bg-[#C8A96A] px-8 py-3 font-semibold text-black">
+        <div className="mt-8 flex flex-wrap gap-4">
+          <button disabled={saving} className="rounded-xl bg-[#C8A96A] px-8 py-3 font-semibold text-black">
             {editingId ? "Update Customer" : "Register Customer"}
           </button>
           {editingId && (
@@ -560,7 +614,7 @@ function Registration({ customers, setCustomers }) {
                     <td className="px-6 py-4">{customer.id}</td>
                     <td className="px-6 py-4">{customer.name}</td>
                     <td className="px-6 py-4">{customer.room}</td>
-                    <td className="px-6 py-4">{customer.checkin}</td>
+                    <td className="px-6 py-4">{customer.checkin?.slice(0, 10)}</td>
                     <td className="px-6 py-4">
                       <button
                         onClick={() => edit(customer)}

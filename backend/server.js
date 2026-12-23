@@ -9,9 +9,17 @@ import mongoose from 'mongoose'
 const app = express()
 const port = process.env.PORT || 5000
 
-// This lab has no multi-user authorization. Only serve it on the local machine.
+// Production trusts only a local reverse proxy that authenticates the operator.
+const production = process.env.NODE_ENV === "production";
+const operatorKey = process.env.OPERATOR_KEY;
+const siteOrigin = process.env.SITE_ORIGIN;
+if (production && (!operatorKey || !/^[A-Za-z0-9_-]{32,}$/.test(operatorKey) ||
+    !siteOrigin?.startsWith("https://") || new URL(siteOrigin).origin !== siteOrigin ||
+    !process.env.MONGODB_URI?.trim())) {
+  throw new Error("Configure OPERATOR_KEY, HTTPS SITE_ORIGIN and MONGODB_URI before startup.");
+}
 app.disable("x-powered-by");
-const allowedOrigins = new Set(
+const allowedOrigins = new Set(production ? [siteOrigin] :
   [3000, 4173, 5173, 5500, 8000, 8080].flatMap(port =>
     ["localhost", "127.0.0.1"].map(host => 'http://' + host + ':' + port))
 );
@@ -19,9 +27,13 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   res.set("X-Content-Type-Options", "nosniff");
   const origin = req.get("origin");
+  if (production && (req.get("x-operator-key") !== operatorKey ||
+      (!["GET", "HEAD"].includes(req.method) && origin !== siteOrigin))) {
+    return res.status(403).json({ message: "Operator access required." });
+  }
   if (!["localhost", "127.0.0.1"].includes(req.hostname) ||
       (origin && !allowedOrigins.has(origin))) {
-    return res.status(403).json({ message: "Use the local development server." });
+    return res.status(403).json({ message: "Invalid host or origin." });
   }
   if (["POST", "PUT", "PATCH"].includes(req.method) && !req.is("application/json")) {
     return res.status(415).json({ message: "Send a JSON request." });
@@ -36,6 +48,9 @@ app.use((err, _req, res, _next) => {
 app.use((req, res, next) => {
   if (["POST", "PUT", "PATCH"].includes(req.method)) {
     const body = req.body;
+    if (body && ("pin" in body || "idProof" in body)) {
+      return res.status(400).json({ message: "Identity credentials cannot be stored." });
+    }
     if (!body || Array.isArray(body) || Object.keys(body).length === 0 ||
         Object.entries(body).some(([key, value]) =>
           !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) ||
@@ -52,7 +67,7 @@ app.use((req, res, next) => {
 });
 
 const userSchema = new mongoose.Schema({ name: String, email: { type: String, unique: true }, passwordHash: { type: String, required: true, select: false } }, { timestamps: true })
-const customerSchema = new mongoose.Schema({ id: { type: String, unique: true }, pin: String, name: { type: String, required: true }, email: String, phone: String, checkin: Date, gender: String, room: String, idProof: String, address: String }, { timestamps: true })
+const customerSchema = new mongoose.Schema({ id: { type: String, unique: true }, name: { type: String, required: true }, email: String, phone: String, checkin: Date, gender: String, room: String, address: String }, { timestamps: true })
 const roomSchema = new mongoose.Schema({ number: { type: String, unique: true }, type: String, price: Number, status: { type: String, default: 'Available' } }, { timestamps: true })
 const bookingSchema = new mongoose.Schema({ customer: String, room: String, checkIn: Date, checkOut: Date, status: { type: String, default: 'Active' } }, { timestamps: true })
 const paymentSchema = new mongoose.Schema({ customer: { type: String, required: true }, room: { type: String, required: true }, amount: { type: Number, required: true }, paymentDate: { type: Date, required: true }, status: { type: String, enum: ['Paid', 'Pending'], required: true } }, { timestamps: true })
@@ -64,10 +79,21 @@ const Booking = mongoose.model('Booking', bookingSchema)
 const Payment = mongoose.model('Payment', paymentSchema)
 
 function createCrudApi(path, Model) {
-  app.get(path, async (_req, res, next) => { try { res.json(await Model.find().sort({ createdAt: -1 })) } catch (error) { next(error) } })
-  app.get(`${path}/:id`, async (req, res, next) => { try { const item = await Model.findById(req.params.id); item ? res.json(item) : res.status(404).json({ message: 'Record not found' }) } catch (error) { next(error) } })
-  app.post(path, async (req, res, next) => { try { res.status(201).json(await Model.create(req.body)) } catch (error) { next(error) } })
-  app.put(`${path}/:id`, async (req, res, next) => { try { const item = await Model.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true }); item ? res.json(item) : res.status(404).json({ message: 'Record not found' }) } catch (error) { next(error) } })
+  // Explicitly project schema fields so old database columns cannot enter responses.
+  const writable = Object.keys(Model.schema.paths).filter(
+    key => !["_id", "__v", "createdAt", "updatedAt"].includes(key)
+  )
+  const projection = writable.join(" ")
+  function fieldsOnly(req, res, next) {
+    if (Object.keys(req.body).some(key => !writable.includes(key))) {
+      return res.status(400).json({ message: "Unexpected record field." })
+    }
+    next()
+  }
+  app.get(path, async (_req, res, next) => { try { res.json(await Model.find().select(projection).sort({ createdAt: -1 })) } catch (error) { next(error) } })
+  app.get(`${path}/:id`, async (req, res, next) => { try { const item = await Model.findById(req.params.id).select(projection); item ? res.json(item) : res.status(404).json({ message: 'Record not found' }) } catch (error) { next(error) } })
+  app.post(path, fieldsOnly, async (req, res, next) => { try { res.status(201).json(await Model.create(req.body)) } catch (error) { next(error) } })
+  app.put(`${path}/:id`, fieldsOnly, async (req, res, next) => { try { const item = await Model.findByIdAndUpdate(req.params.id, req.body, { returnDocument: "after", runValidators: true }).select(projection); item ? res.json(item) : res.status(404).json({ message: 'Record not found' }) } catch (error) { next(error) } })
   app.delete(`${path}/:id`, async (req, res, next) => { try { const item = await Model.findByIdAndDelete(req.params.id); item ? res.status(204).send() : res.status(404).json({ message: 'Record not found' }) } catch (error) { next(error) } })
 }
 

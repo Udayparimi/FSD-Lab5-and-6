@@ -20,3 +20,11 @@ Do not expose this API through a public tunnel. An origin check does not authent
 ## Interface notes
 
 The ledger uses aggregate values from the displayed transactions. Pending payments are excluded from collected revenue. The interface uses original CSS and no new third-party artwork.
+
+## Private operator mode
+
+This project is for one trusted operator. Local development is loopback-only and uses demo data. Never expose development servers to the network.
+
+For a private installation use Node 24 and set NODE_ENV=production, SITE_ORIGIN (exact HTTPS origin without a trailing slash), MONGODB_URI (dedicated storage) and OPERATOR_KEY (at least 32 random URL-safe characters) at runtime on the backend. Keep secrets out of client builds, source control, logs and screenshots.
+
+Require authentication at an HTTPS reverse proxy on the same host for every page and API. Replace any incoming X-Operator-Key with the server-side key after authenticating, send Host 127.0.0.1 to Express and preserve Origin. Disable caching and keep the backend on loopback. Serve frontend/dist and forward /api to Express. Demo sign-in is separate from proxy authentication. Verify denied and authorized access before loading records. This is a record tracker, not a payment processor.
