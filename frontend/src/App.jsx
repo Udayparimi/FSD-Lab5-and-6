@@ -21,14 +21,14 @@ const createBlankPayment = () => ({
 const currency = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 const readLocalPayments = () => {
   try {
-    return JSON.parse(localStorage.getItem("hotelpay-payments") || "[]");
+    return JSON.parse(sessionStorage.getItem("hotelpay-payments") || "[]");
   } catch {
     return [];
   }
 };
 const readLocalCustomers = () => {
   try {
-    return JSON.parse(localStorage.getItem("hotelpay-customers") || "[]");
+    return JSON.parse(sessionStorage.getItem("hotelpay-customers") || "[]");
   } catch {
     return [];
   }
@@ -87,7 +87,7 @@ export default function App() {
         if (alive && Array.isArray(data)) setPayments(data);
         if (alive) setApiMessage("API connected");
       } catch {
-        if (alive) setApiMessage("Saved in this browser");
+        if (alive) setApiMessage("API offline · Changes stay in this tab");
       }
     }
     fetchPayments();
@@ -97,10 +97,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("hotelpay-payments", JSON.stringify(payments));
+    sessionStorage.setItem("hotelpay-payments", JSON.stringify(payments));
   }, [payments]);
   useEffect(() => {
-    localStorage.setItem("hotelpay-customers", JSON.stringify(customers));
+    sessionStorage.setItem("hotelpay-customers", JSON.stringify(customers));
   }, [customers]);
   const shown = useMemo(
     () =>
@@ -111,7 +111,7 @@ export default function App() {
       ),
     [payments, filter, search],
   );
-  const revenue = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const revenue = payments.filter(p => p.status === "Paid").reduce((sum, p) => sum + Number(p.amount), 0);
   const paid = payments.filter((p) => p.status === "Paid").length;
   const pending = payments.filter((p) => p.status === "Pending").length;
 
@@ -133,7 +133,12 @@ export default function App() {
     event.preventDefault();
     if (!form.customer || !form.room || !form.amount || !form.paymentDate)
       return;
-    const payload = { ...form, amount: Number(form.amount) };
+    if (!Number.isFinite(Number(form.amount)) || Number(form.amount) <= 0) {
+      window.alert("Enter a positive amount.");
+      return;
+    }
+    const { customer, room, amount, paymentDate, status } = form;
+    const payload = { customer, room, amount: Number(amount), paymentDate, status };
     try {
       if (editingId) {
         const { data } = await axios.put(
@@ -147,7 +152,13 @@ export default function App() {
         const { data } = await axios.post(PAYMENT_API_URL, payload);
         setPayments((items) => [data, ...items]);
       }
-    } catch {
+      setApiMessage("API connected");
+    } catch (error) {
+      if (error.response || apiMessage === "API connected") {
+        window.alert("Payment could not be saved. Check the details and the API.");
+        return;
+      }
+      setApiMessage("API offline · Changes stay in this tab");
       setPayments((items) =>
         editingId
           ? items.map((p) =>
@@ -162,7 +173,13 @@ export default function App() {
     if (!window.confirm("Delete this payment?")) return;
     try {
       await axios.delete(`${PAYMENT_API_URL}/${id}`);
-    } catch {}
+    } catch (error) {
+      if (error.response || apiMessage === "API connected") {
+        window.alert("Payment could not be deleted.");
+        return;
+      }
+      setApiMessage("API offline · Changes stay in this tab");
+    }
     setPayments((items) => items.filter((p) => p._id !== id));
   }
   function renderPage() {
@@ -346,7 +363,8 @@ function Payments({
           ))}
         </div>
       </div>
-      <div className="overflow-x-auto rounded-2xl border border-[#403327]">
+      <PaymentSummary rows={shown} />
+        <div className="overflow-x-auto rounded-2xl border border-[#403327]">
         <table className="w-full min-w-[700px]">
           <thead className="bg-[#221D19]">
             <tr>
@@ -516,19 +534,17 @@ function Registration({ customers, setCustomers }) {
     checkin: "",
     gender: "",
     room: "",
-    idProof: "",
     address: "",
   };
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState(null);
-  const [visiblePins, setVisiblePins] = useState(new Set());
   const update = (key, value) =>
     setForm((current) => ({ ...current, [key]: value }));
   const input = (key, label, type = "text") => (
     <label className="block">
       {label}
       <input
-        required={key !== "idProof"}
+        required
         type={type}
         value={form[key]}
         onChange={(e) => update(key, e.target.value)}
@@ -541,9 +557,7 @@ function Registration({ customers, setCustomers }) {
     const item = {
       ...form,
       id: editingId || `HP-${String(Date.now()).slice(-6)}`,
-      pin: editingId
-        ? customers.find((c) => c.id === editingId)?.pin
-        : String(Math.floor(1000 + Math.random() * 9000)),
+
     };
     const next = editingId
       ? customers.map((c) => (c.id === editingId ? item : c))
@@ -606,19 +620,6 @@ function Registration({ customers, setCustomers }) {
             </select>
           </label>
           <label className="block md:col-span-2">
-            Government ID Proof
-            <input
-              type="file"
-              onChange={(e) => update("idProof", e.target.files[0]?.name || "")}
-              className="mt-2 w-full rounded-xl border border-[#403327] bg-[#14110F] px-4 py-3"
-            />
-            {form.idProof && (
-              <span className="mt-2 block text-sm text-gray-400">
-                Selected: {form.idProof}
-              </span>
-            )}
-          </label>
-          <label className="block md:col-span-2">
             Residential Address
             <textarea
               required
@@ -660,7 +661,6 @@ function Registration({ customers, setCustomers }) {
                   "Customer Name",
                   "Room Type",
                   "Check-in Date",
-                  "Temporary PIN",
                   "Actions",
                 ].map((h) => (
                   <th key={h} className="px-6 py-4 text-center">
@@ -681,34 +681,6 @@ function Registration({ customers, setCustomers }) {
                     <td className="px-6 py-4">{customer.room}</td>
                     <td className="px-6 py-4">{customer.checkin}</td>
                     <td className="px-6 py-4">
-                      <span className="mr-2 font-mono text-[#C8A96A]">
-                        {visiblePins.has(customer.id) ? customer.pin : "••••"}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={
-                          visiblePins.has(customer.id)
-                            ? `Hide PIN for ${customer.name}`
-                            : `Show PIN for ${customer.name}`
-                        }
-                        title={
-                          visiblePins.has(customer.id) ? "Hide PIN" : "Show PIN"
-                        }
-                        onClick={() =>
-                          setVisiblePins((current) => {
-                            const next = new Set(current);
-                            next.has(customer.id)
-                              ? next.delete(customer.id)
-                              : next.add(customer.id);
-                            return next;
-                          })
-                        }
-                        className="rounded-lg border border-[#5e4b35] px-2 py-1 text-sm text-[#C8A96A]"
-                      >
-                        {visiblePins.has(customer.id) ? "◉" : "◌"}
-                      </button>
-                    </td>
-                    <td className="px-6 py-4">
                       <button
                         onClick={() => edit(customer)}
                         className="mr-3 text-[#C8A96A]"
@@ -726,7 +698,7 @@ function Registration({ customers, setCustomers }) {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-gray-400">
+                  <td colSpan="5" className="p-8 text-center text-gray-400">
                     No customers registered yet.
                   </td>
                 </tr>
@@ -956,5 +928,39 @@ function About() {
         </div>
       </section>
     </main>
+  );
+}
+
+function PaymentSummary({ rows }) {
+  const totals = { Paid: [0, 0], Pending: [0, 0] };
+  for (const row of rows) {
+    if (!Object.hasOwn(totals, row.status)) continue;
+    const cents = Math.round(Number(row.amount) * 100);
+    if (!Number.isSafeInteger(cents)) continue;
+    totals[row.status][0]++;
+    totals[row.status][1] += cents;
+  }
+  const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+  function download() {
+    const lines = Object.entries(totals).map(([status, [count, cents]]) =>
+      [status, count, (cents / 100).toFixed(2)].join(","));
+    const url = URL.createObjectURL(new Blob(["Status,Records,INR\r\n" + lines.join("\r\n")], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "payment-totals.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <section aria-label="Filtered totals" style={{display:"flex", flexWrap:"wrap", gap:16,
+      padding:18, margin:"16px 0", borderRadius:14, background:"#163537", color:"#f3fffc", alignItems:"center"}}>
+      <span role="status">{rows.length} records · Collected {currency.format(totals.Paid[1] / 100)}
+        {" · "}Pending {currency.format(totals.Pending[1] / 100)}</span>
+      <button type="button" onClick={download} disabled={!rows.length}
+        style={{marginLeft:"auto", background:"#c5eadb", color:"#15342f", borderRadius:8,
+          padding:"9px 15px", fontWeight:600, cursor:rows.length ? "pointer" : "default"}}>
+        Download totals
+      </button>
+    </section>
   );
 }

@@ -31,3 +31,14 @@ coverage/
 
 # Misc
 *.local
+
+# Local secrets and runtime data
+.env
+.env.*
+!.env.example
+node_modules/
+*.log
+*.pem
+*.key
+dist/
+.next/
