@@ -11,3 +11,60 @@ input, select { color: #F5E6C8; }
 .input { display: block; width: 100%; margin-top: .5rem; border: 1px solid #403327; border-radius: .5rem; background: #14110F; padding: .7rem .9rem; color: #F5E6C8; }
 input::placeholder { color: #80776d; }
 ::selection { color: #14110F; background: #C8A96A; }
+
+.folio-ledger{--ink:#252e45;--accent:#354e86;--paper:#f8faf9;max-width:1160px;padding:clamp(16px,3vw,36px);margin:auto;border-radius:20px;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;min-width:0}
+.folio-ledger *{font-family:inherit;box-sizing:border-box}
+.folio-ledger h1{font-size:clamp(26px,3vw,40px);font-weight:650;letter-spacing:-.045em;margin:3px 0}
+.folio-ledger small{display:block;color:#51666a;font-size:12px}
+.ledger-head small{font-weight:700;letter-spacing:.1em}
+.ledger-head,.ledger-title,.ledger-chart{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.folio-ledger :is(input,button,select){background:white;border:1px solid #c9d5d4;padding:10px 12px;border-radius:9px;color:var(--ink);min-width:0;font-size:14px;font-weight:500}
+.folio-ledger input::placeholder{color:#59696e}
+.folio-ledger button{cursor:pointer;transition:box-shadow .16s}
+.folio-ledger button:hover{box-shadow:0 0 0 2px #94c5bc}
+.folio-ledger button:disabled{opacity:.65;cursor:default}
+.folio-ledger :focus-visible{outline:3px solid #3180ac;outline-offset:3px}
+.folio-ledger .create{background:var(--accent);color:white;border-color:var(--accent);padding:12px 18px}
+.balances{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 14px}
+.folio-ledger .balances>*{display:flex;flex-direction:column;text-align:left;background:white;border:1px solid #d7dfde;padding:18px;border-radius:14px;gap:6px;font-size:14px}
+.balances strong{font-size:clamp(22px,2.4vw,32px);letter-spacing:-.04em;overflow-wrap:anywhere;font-weight:650}
+.folio-ledger .balances>div:first-child{background:var(--ink);color:white}
+.balances>div:first-child small{color:#cbe3df}
+.balances button small{color:#90500d}
+.ledger-chart{margin-bottom:22px;border:1px solid #dae4e0;border-radius:12px;padding:14px 20px;background:white}
+.ledger-chart .bars{display:flex;flex:1;min-width:min(100%,270px);max-width:630px;gap:6px;align-items:flex-end}
+.ledger-chart .bars button{padding:0;flex:1;border:0;background:transparent}
+.ledger-chart i{display:block;background:var(--accent);margin:auto;width:70%;border-radius:4px 4px 0 0}
+.ledger-chart .bars small{font-size:11px;margin:6px 0 0}
+.ledger-filter{display:grid;grid-template-columns:2fr repeat(3,minmax(132px,1fr)) auto;gap:8px}
+.ledger-title{margin:22px 0 10px}.ledger-title h2{font-weight:650;font-size:19px}
+.folio-ledger table{width:100%;font-size:14px;text-align:left;border-collapse:collapse;background:white}
+.folio-ledger :is(td,th){padding:12px 14px;border-bottom:1px solid #e0e7e6;overflow-wrap:anywhere}
+.folio-ledger th{font-weight:550;color:#415554;background:#eaf0ed}
+.folio-ledger td button{border:none;text-decoration:underline;text-underline-offset:3px;color:#175954}
+.folio-ledger td button+button{color:#9b323e}
+.folio-ledger .mark{background:#fdf0d4;color:#7b4203;border-radius:18px;font-size:12px;font-weight:650;padding:5px 10px}
+.folio-ledger .Paid{background:#dcf3eb;color:#11614e}
+.ledger-empty{display:grid;justify-items:center;gap:14px;background:white;padding:32px 12px;text-align:center}
+.folio-ledger [role=alert]{margin-top:20px;padding:18px;background:#ffede2;color:#78361c}
+@media(max-width:930px){
+.ledger-filter{grid-template-columns:1fr 1fr}.ledger-filter input:first-child{grid-column:1/-1}
+.balances{grid-template-columns:1fr 1fr;gap:8px}.balances>:first-child{grid-column:1/-1}
+.folio-ledger .balances>*{padding:12px;gap:2px}.balances strong{font-size:clamp(16px,4vw,22px)}
+.folio-ledger table,.folio-ledger tbody{display:block}
+.folio-ledger thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.folio-ledger tr{display:grid;grid-template-columns:1fr 1fr;padding:12px;border-bottom:1px solid #dae2df;gap:8px}
+.folio-ledger td{padding:0;border:none}
+.folio-ledger td:nth-child(even){text-align:right}
+.folio-ledger td:last-child{grid-column:1/-1;text-align:right}
+.folio-ledger .amt{font-weight:700}
+.ledger-filter button{grid-column:2;grid-row:3}
+.ledger-filter select:last-of-type{grid-column:1;grid-row:3}
+}
+@media(prefers-reduced-motion:reduce){.folio-ledger button{transition:none}}
+
+body:has(.folio-ledger) nav {padding:14px 20px;background:#18253e;color:#eff2ff}
+body:has(.folio-ledger) nav>div,body:has(.folio-ledger) nav>div>div{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+body:has(.folio-ledger) nav button{border:none;font:500 14px system-ui;background:transparent;color:white;padding:6px 0;cursor:pointer}
+body:has(.folio-ledger) nav>div>button{font-size:22px;font-weight:700;margin-right:auto}
+body:has(.folio-ledger) main {padding:18px 10px}

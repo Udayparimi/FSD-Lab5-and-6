@@ -1,5 +1,6 @@
+import Ledger from "./Ledger.jsx";
 import axios from "axios";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 const PAYMENT_API_URL = "http://localhost:5000/api/payments";
 const NAV_ITEMS = [
@@ -72,8 +73,6 @@ export default function App() {
   const [page, setPage] = useState("Home");
   const [payments, setPayments] = useState(readLocalPayments);
   const [customers, setCustomers] = useState(readLocalCustomers);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("All");
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState(createBlankPayment);
   const [editingId, setEditingId] = useState(null);
@@ -102,15 +101,6 @@ export default function App() {
   useEffect(() => {
     sessionStorage.setItem("hotelpay-customers", JSON.stringify(customers));
   }, [customers]);
-  const shown = useMemo(
-    () =>
-      payments.filter(
-        (p) =>
-          (filter === "All" || p.status === filter) &&
-          p.customer.toLowerCase().includes(search.toLowerCase()),
-      ),
-    [payments, filter, search],
-  );
   const revenue = payments.filter(p => p.status === "Paid").reduce((sum, p) => sum + Number(p.amount), 0);
   const paid = payments.filter((p) => p.status === "Paid").length;
   const pending = payments.filter((p) => p.status === "Pending").length;
@@ -194,11 +184,7 @@ export default function App() {
           revenue={revenue}
           paid={paid}
           pending={pending}
-          shown={shown}
-          search={search}
-          setSearch={setSearch}
-          filter={filter}
-          setFilter={setFilter}
+          shown={payments}
           openAdd={openAdd}
           edit={edit}
           remove={remove}
@@ -306,116 +292,11 @@ function Home({ go }) {
   );
 }
 
-function Payments({
-  apiMessage,
-  revenue,
-  paid,
-  pending,
-  shown,
-  search,
-  setSearch,
-  filter,
-  setFilter,
-  openAdd,
-  edit,
-  remove,
-}) {
+function Payments({ apiMessage, shown, openAdd, edit, remove }) {
   return (
-    <main className="mx-auto max-w-7xl px-6 py-14">
-      <div className="mb-10 flex flex-wrap items-center justify-between gap-5">
-        <div>
-          <h1 className="text-4xl font-bold">Payment Dashboard</h1>
-          <p className="mt-2 text-gray-400">
-            Manage hotel payment records{" "}
-            <span className="ml-2 rounded-full border border-[#403327] px-2 py-1 text-xs text-[#C8A96A]">
-              {apiMessage}
-            </span>
-          </p>
-        </div>
-        <button
-          onClick={openAdd}
-          className="rounded-xl bg-[#C8A96A] px-6 py-3 font-semibold text-black"
-        >
-          ＋ Add Payment
-        </button>
-      </div>
-      <section className="mb-12 grid gap-8 md:grid-cols-3">
-        <Card icon="◉" title="Total Revenue" value={currency(revenue)} />
-        <Card icon="✓" title="Paid" value={paid} green />
-        <Card icon="◷" title="Pending" value={pending} yellow />
-      </section>
-      <div className="mb-8 space-y-4">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search Customer..."
-          className="w-full rounded-xl border border-[#403327] bg-[#221D19] px-5 py-4 outline-none focus:border-[#C8A96A]"
-        />
-        <div className="flex gap-3">
-          {["All", "Paid", "Pending"].map((x) => (
-            <button
-              key={x}
-              onClick={() => setFilter(x)}
-              className={`rounded-xl px-6 py-2 font-semibold ${filter === x ? (x === "Pending" ? "bg-yellow-600" : x === "Paid" ? "bg-green-600" : "bg-[#C8A96A] text-black") : "border border-[#403327]"}`}
-            >
-              {x}
-            </button>
-          ))}
-        </div>
-      </div>
-      <PaymentSummary rows={shown} />
-        <div className="overflow-x-auto rounded-2xl border border-[#403327]">
-        <table className="w-full min-w-[700px]">
-          <thead className="bg-[#221D19]">
-            <tr>
-              {["Customer", "Room", "Amount", "Date", "Status"].map((h) => (
-                <th key={h} className="p-5 text-left">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.length ? (
-              shown.map((p) => (
-                <tr key={p._id} className="border-t border-[#403327]">
-                  <td className="p-5 font-medium">{p.customer}</td>
-                  <td className="p-5">{p.room}</td>
-                  <td className="p-5">{currency(p.amount)}</td>
-                  <td className="p-5 text-gray-400">
-                    {String(p.paymentDate).slice(0, 10)}
-                  </td>
-                  <td className="p-5">
-                    <span
-                      className={`rounded-full px-4 py-1 ${p.status === "Paid" ? "bg-green-600" : "bg-yellow-600 text-black"}`}
-                    >
-                      {p.status}
-                    </span>
-                    <button
-                      onClick={() => edit(p)}
-                      className="ml-3 text-sm text-[#C8A96A]"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => remove(p._id)}
-                      className="ml-3 text-sm text-red-400"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="5" className="p-8 text-center text-gray-400">
-                  No payments found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+    <main className="mx-auto max-w-7xl px-2 py-8">
+      <Ledger payments={shown} add={openAdd} edit={edit} remove={remove}
+        state={apiMessage.startsWith("Loading") ? "loading" : "ready"} note={apiMessage}/>
     </main>
   );
 }
@@ -928,39 +809,5 @@ function About() {
         </div>
       </section>
     </main>
-  );
-}
-
-function PaymentSummary({ rows }) {
-  const totals = { Paid: [0, 0], Pending: [0, 0] };
-  for (const row of rows) {
-    if (!Object.hasOwn(totals, row.status)) continue;
-    const cents = Math.round(Number(row.amount) * 100);
-    if (!Number.isSafeInteger(cents)) continue;
-    totals[row.status][0]++;
-    totals[row.status][1] += cents;
-  }
-  const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-  function download() {
-    const lines = Object.entries(totals).map(([status, [count, cents]]) =>
-      [status, count, (cents / 100).toFixed(2)].join(","));
-    const url = URL.createObjectURL(new Blob(["Status,Records,INR\r\n" + lines.join("\r\n")], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "payment-totals.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  return (
-    <section aria-label="Filtered totals" style={{display:"flex", flexWrap:"wrap", gap:16,
-      padding:18, margin:"16px 0", borderRadius:14, background:"#163537", color:"#f3fffc", alignItems:"center"}}>
-      <span role="status">{rows.length} records · Collected {currency.format(totals.Paid[1] / 100)}
-        {" · "}Pending {currency.format(totals.Pending[1] / 100)}</span>
-      <button type="button" onClick={download} disabled={!rows.length}
-        style={{marginLeft:"auto", background:"#c5eadb", color:"#15342f", borderRadius:8,
-          padding:"9px 15px", fontWeight:600, cursor:rows.length ? "pointer" : "default"}}>
-        Download totals
-      </button>
-    </section>
   );
 }
