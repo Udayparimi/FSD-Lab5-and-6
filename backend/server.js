@@ -109,6 +109,9 @@ function credentials(req, res, next) {
   next()
 }
 
+// Standalone credential exercises cannot establish production sessions.
+if (production) app.use('/api/auth', (_req, res) => res.sendStatus(404))
+
 app.post('/api/auth/register', credentials, async (req, res, next) => {
   try {
     const { name, email, password } = req.body

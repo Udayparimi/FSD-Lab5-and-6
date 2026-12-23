@@ -1,30 +1,54 @@
-# HotelPay (Lab-56)
+# HotelPay · Labs 5 and 6 · Guest records
 
-This project has a React frontend and an Express + MongoDB backend.
+**How can reception correct a guest record without exposing identity documents?** The React desk combines guest and payment editing with service status and balance reporting. The lab separates a development-only credential exercise from operator access.
 
-1. In `backend`, copy `.env.example` as `.env`, then put your MongoDB Atlas URL (or local MongoDB URL) in `MONGODB_URI`.
-2. In a terminal: `cd backend`, then run `npm install` and `npm run dev`.
-3. In a second terminal: `cd frontend`, then run `npm install` and `npm run dev`.
-4. Open the Vite address, normally `http://localhost:5173`.
+<a href="docs/review/desktop.webp"><img width="75%" src="docs/review/desktop.webp" alt="Guest ledger with paid and pending sample transactions"></a> <a href="docs/review/mobile.webp"><img width="22%" src="docs/review/mobile.webp" alt="Guest ledger with paid and pending sample transactions on a phone"></a>
 
-## Demo accounts
+*Fictional payment records in a local browser demo · [Desktop](docs/review/desktop.webp) · [Mobile](docs/review/mobile.webp)*
 
-New credentials use salted scrypt hashes. Use a fresh local database. Legacy plaintext credentials cannot sign in and must be reset separately. The credential check does not establish an authenticated session. The CRUD endpoints are for single-user local practice only.
+## How it works
 
-## Local development boundary
+Vite builds the React client. Express selects specific fields from Mongoose models for reads and restricts writes. Legacy PIN and ID-proof values stay out of new responses and submissions.
 
-This is a single-user demo. Use synthetic data. The API binds to 127.0.0.1, limits request sizes, rejects unrecognized origins and disables response caching. Use a local development server on port 3000, 4173, 5173, 5500, 8000 or 8080. Use the included frontend dev server.
+**Collected revenue** includes Paid rows only. **Pending** is the outstanding balance. **Billed** is the sum of the two. This project records payments and does not process money.
 
-Do not expose this API through a public tunnel. An origin check does not authenticate users. Keep credentials in an untracked environment file.
+Development can fall back to a tab-only ledger if the API is offline. Production requires a working API and operator authentication. The local scrypt credential exercise grants no session and is disabled in production. Reset legacy credentials separately. Do not import old user accounts into a demo.
 
-## Interface notes
+## Run locally
 
-The ledger uses aggregate values from the displayed transactions. Pending payments are excluded from collected revenue. The interface uses original CSS and no new third-party artwork.
+Use Node.js 24, npm and a local MongoDB 8 instance on loopback. Start with a **fresh, dedicated database**. The commands use a POSIX shell from the repository root. On PowerShell, set the same variables in the API process environment. The example URI contains no credentials.
 
-## Private operator mode
+```sh
+cd backend
+npm ci
+export MONGODB_URI=mongodb://127.0.0.1:27017/review_fsd_lab5_and_6
+npm start
+```
 
-This project is for one trusted operator. Local development is loopback-only and uses demo data. Never expose development servers to the network.
+Start the frontend in a second terminal from the repository root.
 
-For a private installation use Node 24 and set NODE_ENV=production, SITE_ORIGIN (exact HTTPS origin without a trailing slash), MONGODB_URI (dedicated storage) and OPERATOR_KEY (at least 32 random URL-safe characters) at runtime on the backend. Keep secrets out of client builds, source control, logs and screenshots.
+```sh
+cd frontend
+npm ci
+npm run dev
+```
 
-Require authentication at an HTTPS reverse proxy on the same host for every page and API. Replace any incoming X-Operator-Key with the server-side key after authenticating, send Host 127.0.0.1 to Express and preserve Origin. Disable caching and keep the backend on loopback. Serve frontend/dist and forward /api to Express. Demo sign-in is separate from proxy authentication. Verify denied and authorized access before loading records. This is a record tracker, not a payment processor.
+Open `http://localhost:5173/`. The included API listens on loopback port 5000.
+
+## Try it and verify
+
+1. Register a fictional guest with a room, add a paid payment and a pending one and check the summary.
+2. Remove a test entry. Reload the ledger and verify the correction persists.
+3. In an isolated production-style test, stop the API. Confirm the desk reports an unavailable service and cannot accept new records.
+
+Run `npm run build` in frontend for the production bundle.
+
+## Access and recovery
+
+Use synthetic data on loopback. Development access is unauthenticated. The private HTTPS configuration supports a single trusted operator. Keep the database private. Follow the [operations guide](OPERATIONS.md) for HTTPS, secret separation, encrypted archives, restore drills and an optional backup timer. Run `python ops/test_backup.py` after installing the recovery dependencies. No live service or backup schedule is enabled by this repository.
+
+**Next step** · Add record-level audit trails and a reviewed migration for legacy credentials.
+
+### Media and license
+
+The screenshots show this project running locally. Dependencies retain their own licenses. No standalone project license is included. Ask the author before redistribution.
